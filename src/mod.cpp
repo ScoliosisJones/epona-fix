@@ -5,11 +5,12 @@
 // and once in the PC-only dCamera_c::freeCamera(). The horseback copy is much faster, so manual
 // rotation feels wrong on horseback.
 //
-// This mod hides the C-stick from rideCamera while Free Camera owns the view (mCamParam.mManualMode
-// is set), and restores it just before freeCamera() runs. Free Camera therefore handles manual
+// This mod hides the C-stick from rideCamera while Free Camera owns the view. Ownership is recorded
+// after each freeCamera() update, because the camera clears mCamParam.mManualMode before rideCamera()
+// runs. The stick is restored just before freeCamera() runs. Free Camera therefore handles manual
 // rotation alone, while the automatic horseback follow still runs normally.
 //
-// Limitation: Free Camera only sets mManualMode after the stick has moved, so the first stick push
+// Limitation: Free Camera only takes ownership after the stick has moved, so the first stick push
 // after enabling Free Camera may still be applied once by the horseback camera.
 
 #include "global.h"
@@ -30,6 +31,10 @@ DEFINE_HOOK(&dCamera_c::rideCamera, EponaRideCamera);
 DEFINE_HOOK(&dCamera_c::freeCamera, EponaFreeCamera);
 
 namespace {
+
+// True when Free Camera owned the view at the end of its last update. Recorded after freeCamera()
+// runs, because the camera clears mManualMode before rideCamera() each frame.
+bool g_freeCameraActive = false;
 
 // C-stick values hidden from rideCamera for the current call. Only valid while g_camera is set.
 dCamera_c* g_camera = nullptr;
@@ -57,7 +62,7 @@ void hide_stick() {
 HookAction on_ride_camera_pre(ModContext*, void* args, void*, void*) {
     auto* camera = mods::arg<dCamera_c*>(args, 0);
     // Only hide the stick while Free Camera owns the view. Otherwise horseback control is unchanged.
-    if (camera->mCamParam.mManualMode == 0) {
+    if (!g_freeCameraActive) {
         return HOOK_CONTINUE;
     }
 
@@ -80,6 +85,11 @@ HookAction on_free_camera_pre(ModContext*, void*, void*, void*) {
     return HOOK_CONTINUE;
 }
 
+void on_free_camera_post(ModContext*, void* args, void*, void*) {
+    auto* camera = mods::arg<dCamera_c*>(args, 0);
+    g_freeCameraActive = camera->mCamParam.mManualMode != 0;
+}
+
 }  // namespace
 
 #endif  // TARGET_PC
@@ -90,7 +100,8 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
 #if TARGET_PC
     if (mods::hook::add_pre<EponaRideCamera>(on_ride_camera_pre) != MOD_OK ||
         mods::hook::add_post<EponaRideCamera>(on_ride_camera_post) != MOD_OK ||
-        mods::hook::add_pre<EponaFreeCamera>(on_free_camera_pre) != MOD_OK)
+        mods::hook::add_pre<EponaFreeCamera>(on_free_camera_pre) != MOD_OK ||
+        mods::hook::add_post<EponaFreeCamera>(on_free_camera_post) != MOD_OK)
     {
         return mods::set_error(error, MOD_ERROR, "failed to hook dCamera_c camera functions");
     }
