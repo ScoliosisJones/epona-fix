@@ -18,3 +18,9 @@ add_mod(epona_fix
     MOD_JSON mod.json
     RES_DIR  res
 )
+
+# The mod SDK's game feature does not set the MSVC flags the main Dusklight build uses.
+# Without /Zc:__cplusplus, types.h defines NULL as 0, which breaks MSVC's <utility> (std::exchange).
+if (MSVC)
+    target_compile_options(epona_fix PRIVATE /Zc:__cplusplus /utf-8 /bigobj)
+endif ()
