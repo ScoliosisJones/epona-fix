@@ -1,0 +1,7 @@
+{
+  "id": "com.scoliosisjones.epona_fix",
+  "name": "Epona Free Camera Fix",
+  "version": "1.0.0",
+  "author": "ScoliosisJones",
+  "description": "Stops Free Camera rotation from being applied twice (too fast) while riding Epona. Temporary workaround for TwilitRealm/dusklight#2710."
+}
