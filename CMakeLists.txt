@@ -1,26 +1,34 @@
-cmake_minimum_required(VERSION 3.25)
-project(epona_fix CXX)
+cmake_minimum_required(VERSION 3.26)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    set(DUSK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../dusklight" CACHE PATH "Path to dusk source root")
-    option(DUSK_MOD_USE_FULL_TREE "Use full build instead of the minimal mod SDK" OFF)
-    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-    if (DUSK_MOD_USE_FULL_TREE)
-        add_subdirectory("${DUSK_DIR}" dusk EXCLUDE_FROM_ALL)
-    else ()
-        add_subdirectory("${DUSK_DIR}/sdk" dusk-sdk EXCLUDE_FROM_ALL)
-    endif ()
+if (NOT DEFINED CMAKE_BUILD_TYPE AND NOT DEFINED ENV{CMAKE_BUILD_TYPE})
+    set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Build type")
 endif ()
 
+project(epona_fix VERSION 1.0.0 LANGUAGES CXX)
+
+# The Dusklight version to build against: a release tag (e.g. "v2.0.3") or a commit SHA.
+# Matches the Dusklight release the Epona camera issue was reported on.
+if (NOT DUSKLIGHT_VERSION)
+    set(DUSKLIGHT_VERSION "v2.0.3")
+endif ()
+# Fetches the Dusklight sources into ./dusklight and provides DUSKLIGHT_DIR.
+# Use -DDUSKLIGHT_DIR= to point at an existing Dusklight checkout.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/FetchDusklight.cmake")
+add_subdirectory("${DUSKLIGHT_DIR}/sdk" dusklight-sdk EXCLUDE_FROM_ALL)
+
 add_mod(epona_fix
-    FEATURES game
-    SOURCES  src/mod.cpp
-    MOD_JSON mod.json
-    RES_DIR  res
+        FEATURES game
+        SOURCES src/mod.cpp
+        MOD_JSON mod.json
+        RES_DIR res            # icon.png and banner.png for the mod manager
 )
 
-# The mod SDK's game feature does not set the MSVC flags the main Dusklight build uses.
-# Without /Zc:__cplusplus, types.h defines NULL as 0, which breaks MSVC's <utility> (std::exchange).
+# MSVC reports __cplusplus as 199711L unless this is set. The host headers (dolphin/types.h) then
+# define NULL as 0, and the standard library fails to compile (C2440 in <utility>). The game's own
+# build sets these flags too, and the mod SDK's game feature does not.
 if (MSVC)
     target_compile_options(epona_fix PRIVATE /Zc:__cplusplus /utf-8 /bigobj)
 endif ()
